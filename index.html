@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ogunnowo Oludare | Full-Stack &amp; Django Developer</title>
+  <meta name="description" content="Interactive 3D portfolio of Ogunnowo Oludare (DarkSun2003), a Django and full-stack developer based in Lagos." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/styles.css?v=21" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./assets/vendor/three/build/three.module.js",
+        "three/addons/": "./assets/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Fullscreen 3D Canvas Container -->
+  <div id="canvas-root" aria-label="Interactive 3D Apartment Studio"></div>
+
+  <!-- 3D-Projected Interactive Floating Station Pins -->
+  <div id="pins-layer" aria-hidden="false"></div>
+
+  <!-- Space-to-Studio Entrance HUD (replaces old loading box; fades out on landing) -->
+  <div id="space-flash" class="space-flash" aria-hidden="true"></div>
+  <div id="space-intro-hud" class="space-intro-hud" aria-label="Zooming into Lagos studio">
+    <button id="btn-skip-intro" class="space-skip-btn">Skip Intro</button>
+    <div class="space-caption">
+      <div id="space-alt" class="space-alt">ALT 12,400 KM</div>
+      <div class="space-loc">LAGOS, NIGERIA</div>
+      <div class="space-coords">6.5244° N, 3.3792° E</div>
+    </div>
+  </div>
+
+  <!-- Top Minimalist Architectural Bar -->
+  <header class="top-bar">
+    <div class="brand-cluster">
+      <button id="btn-home" class="brand-btn" title="Return to Room Overview (Esc)">
+        <span class="eclipse-mark" aria-hidden="true"></span>
+        <span>
+          <span class="brand-name">DARKSUN STUDIO</span>
+          <span class="brand-role">OGUNNOWO OLUDARE / FULL-STACK DJANGO &amp; REACT</span>
+        </span>
+      </button>
+    </div>
+
+    <div class="top-actions">
+      <div class="world-wrap">
+        <button id="btn-world-menu" class="icon-pill world-pill" title="Window view: location, time and weather">
+          <span id="world-pill-label">LAGOS / NIGHT</span>
+          <span style="opacity:0.65;">▾</span>
+        </button>
+        <div id="world-popover" class="world-popover hidden">
+          <div class="world-pop-title">WINDOW VIEW</div>
+          <div id="world-pop-sub" class="world-pop-sub">Lekki-Ikoyi Link Bridge</div>
+
+          <div class="world-pop-label">TIME OF DAY</div>
+          <div class="world-time-grid" id="world-time-btns"></div>
+
+          <div class="world-pop-label" style="margin-top:10px;">WEATHER</div>
+          <div class="world-time-grid" id="world-weather-btns"></div>
+
+          <div class="world-pop-label" style="margin-top:10px;">LOCATION</div>
+          <select id="world-city-select" class="world-select"></select>
+
+          <form id="world-city-form" class="world-search-row">
+            <input id="world-city-input" type="text" class="world-select" placeholder="Search any city..." />
+            <button type="submit" class="world-go-btn">Go</button>
+          </form>
+        </div>
+      </div>
+      <span id="github-sync-pill" class="sync-pill" title="Project count">
+        <span id="sync-label">PROJECTS</span>
+      </span>
+      <button id="btn-tour-toggle" class="icon-pill" title="Start or stop Guide Dog tour">
+        GUIDE
+      </button>
+      <button id="btn-toggle-pins" class="icon-pill desktop-only" title="Toggle 3D Labels (H)">
+        PINS: ON
+      </button>
+      <span id="header-social-links" class="header-social-links desktop-only"></span>
+    </div>
+  </header>
+
+  <!-- Floating Character Speech / Interaction Toast -->
+  <div id="character-toast" class="char-toast hidden" role="status" aria-live="polite">
+    <img src="./assets/oludare-portrait.jpg" alt="Ogunnowo Oludare" class="char-avatar-img" />
+    <span id="char-toast-text">Click any object in the room to explore.</span>
+  </div>
+
+  <!-- Gentle First-Visit Guide Dog Tour Prompt -->
+  <div id="tour-prompt" class="tour-prompt hidden" role="dialog" aria-label="Guide Dog tour prompt">
+    <div class="tour-prompt-text">
+      <strong>Guide Dog</strong>
+      <span>Want a quick walkthrough of what each object in this room does?</span>
+    </div>
+    <div class="tour-prompt-actions">
+      <button id="btn-start-tour" class="tour-btn primary">Start Tour</button>
+      <button id="btn-dismiss-tour" class="tour-btn">Explore Solo</button>
+    </div>
+  </div>
+
+  <!-- 3D-Anchored Guide Dog Speech Bubble -->
+  <div id="dog-bubble" class="dog-bubble hidden" role="dialog" aria-live="polite">
+    <div class="dog-bubble-head">
+      <span id="dog-bubble-step" class="dog-step-tag">GUIDE DOG 1/5</span>
+      <button id="btn-end-tour" class="dog-close-btn" title="End tour">✕</button>
+    </div>
+    <div id="dog-bubble-title" class="dog-bubble-title">TV / Bio Broadcast</div>
+    <p id="dog-bubble-text" class="dog-bubble-text"></p>
+    <div class="dog-bubble-actions">
+      <button id="btn-dog-go" class="tour-btn primary">Go Here</button>
+      <button id="btn-dog-next" class="tour-btn">Next Stop</button>
+    </div>
+  </div>
+
+  <!-- Compact Next-Stop Bar shown while inspecting a station during an active tour -->
+  <div id="tour-next-bar" class="tour-next-bar hidden">
+    <span id="tour-next-label">Tour 1/5</span>
+    <button id="btn-tour-bar-next" class="tour-btn primary">Next Stop</button>
+    <button id="btn-tour-bar-end" class="tour-btn">End</button>
+  </div>
+
+  <!-- Station Interactive Drawer / Modal Layer -->
+  <aside id="station-panel" class="station-panel hidden" aria-modal="true" role="dialog">
+    <div class="panel-header">
+      <div class="panel-heading-group">
+        <span id="panel-kicker" class="panel-kicker">STATION</span>
+        <h2 id="panel-title" class="panel-title">Title</h2>
+      </div>
+      <button id="btn-close-panel" class="close-btn" title="Back to Room (Esc)">
+        <span>ESC</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 6L6 18M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <div id="panel-body" class="panel-body"></div>
+  </aside>
+
+  <!-- Project Deep-Dive Case Study Modal (opened from Desk Monitor) -->
+  <div id="project-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button id="btn-close-modal" class="modal-close" aria-label="Close case study">✕</button>
+      <div id="project-modal-content"></div>
+    </div>
+  </div>
+
+  <!-- Subtle Controls Hint -->
+  <div class="controls-hint">
+    Drag to orbit, scroll to zoom, keys 0-5
+  </div>
+
+  <script type="module" src="./src/main.js?v=41"></script>
+</body>
+</html>

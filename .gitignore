@@ -1,0 +1,24 @@
+# Secrets & local environment
+.env
+backend/.env
+*.env.local
+
+# Python / Django local artifacts
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+backend/db.sqlite3
+backend/staticfiles/
+backend/media/
+
+# Separate GitHub profile repo assets
+github-profile/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
