@@ -25,7 +25,7 @@ export const PROFILE = {
     typeof window !== 'undefined' &&
     (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')
       ? 'http://127.0.0.1:8000'
-      : '',
+      : 'https://darksun-portfolio-api.onrender.com',
   liveProfileFeedUrl: './data/profile-live.json',
 };
 
