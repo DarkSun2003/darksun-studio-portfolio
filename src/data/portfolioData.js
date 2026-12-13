@@ -688,7 +688,7 @@ export async function syncLivePortfolioData({
 
   let cmsFeed = null;
   if (PROFILE.djangoApiBaseUrl) {
-    cmsFeed = await fetchJsonWithTimeout(`${PROFILE.djangoApiBaseUrl}/api/profile/`, 2500);
+    cmsFeed = await fetchJsonWithTimeout(`${PROFILE.djangoApiBaseUrl}/api/profile/`, 15000);
     if (cmsFeed) {
       djangoLive = true;
       feedLive = true;
@@ -821,7 +821,7 @@ export async function submitContactMessage({
     return { ok: false, offline: true, error: 'Backend URL not configured.' };
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 30000);
   try {
     const res = await fetch(`${PROFILE.djangoApiBaseUrl}/api/contact/`, {
       method: 'POST',
