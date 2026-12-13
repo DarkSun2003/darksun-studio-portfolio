@@ -6,7 +6,7 @@ import {
   SKILL_GROUPS,
   EXPERIENCE,
   submitContactMessage,
-} from '../data/portfolioData.js?v=38';
+} from '../data/portfolioData.js?v=42';
 import { LANDMARKS } from '../scene/windowWorld.js?v=37';
 import { GUIDE_TOUR_STEPS } from '../scene/guideDog.js?v=37';
 
@@ -740,8 +740,17 @@ export class StudioUIController {
       submitBtn.disabled = true;
       submitBtn.textContent = 'Sending...';
       statusBox.style.display = 'none';
+      const wakeTimer = setTimeout(() => {
+        if (submitBtn.disabled) {
+          submitBtn.textContent = 'Waking server...';
+          statusBox.style.display = 'block';
+          statusBox.style.color = '#e8b974';
+          statusBox.textContent = 'Server is waking up, please hold on a few seconds...';
+        }
+      }, 3500);
 
       const res = await submitContactMessage({ name, email, subject, message, website, formLoadedAt });
+      clearTimeout(wakeTimer);
 
       if (res.ok) {
         statusBox.style.display = 'block';
@@ -759,20 +768,12 @@ export class StudioUIController {
 
       if (res.offline) {
         statusBox.style.display = 'block';
-        statusBox.style.color = '#e8b974';
-        if (PROFILE.email) {
-          statusBox.textContent = 'Opening your email app...';
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Send via Email';
-          const mailto = `mailto:${PROFILE.email}?subject=${encodeURIComponent(
-            `[Portfolio] ${subject} (${name})`
-          )}&body=${encodeURIComponent(`Reply-To: ${email}\n\n${message}`)}`;
-          window.location.href = mailto;
-        } else {
-          statusBox.textContent = 'Contact server is offline right now. Please reach out via the links above.';
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Try Again';
-        }
+        statusBox.style.color = '#fda4af';
+        statusBox.textContent = PROFILE.email
+          ? `Server took too long to respond. Please retry in a few seconds or email ${PROFILE.email} directly.`
+          : 'Server took too long to respond. Please retry in a few seconds.';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Try Again';
       } else {
         statusBox.style.display = 'block';
         statusBox.style.color = '#fda4af';
