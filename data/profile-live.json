@@ -1,0 +1,24 @@
+{
+  "updatedAt": "2026-12-13",
+  "headline": "Python, Django, DRF, React, TypeScript & PostgreSQL.",
+  "availability": "Freelancing now, open to Django and backend roles",
+  "experience": [
+    {
+      "id": "exp-freelance",
+      "role": "Freelance Full-Stack & Django Developer",
+      "company": "Independent",
+      "period": "2024 - Present",
+      "location": "Lagos, Nigeria (Remote)",
+      "type": "FREELANCE",
+      "summary": "Building Django REST APIs, React + TypeScript web apps, custom security middleware, and internal automation tools for clients and personal products.",
+      "highlights": [
+        "Built Still Stand'n (Django 5.2, HTMX, Alpine.js, Tailwind CSS, Django Unfold) with location-aware crisis notices across 198 countries on Railway.",
+        "Built Sun-Entertainment with Django 5.2, React/TS, an HLS Live TV proxy (20+ channels), and 4-tier resumable downloads.",
+        "Shipped Hillz Exquisites (240+ Railway deploys, Redis, background workers, honeypot middleware, atomic locks) and Jane-Web (340+ commits, Google OAuth, AI Studio/MCP)."
+      ]
+    }
+  ],
+  "extraCertificates": [],
+  "extraSkills": [],
+  "extraProjects": []
+}
