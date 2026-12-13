@@ -1,7 +1,6 @@
 import json
 import time
 from unittest.mock import MagicMock, patch
-from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -11,11 +10,11 @@ from .models import ContactMessage, Project, SocialLink
 
 
 @override_settings(
-    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     CONTACT_NOTIFY_EMAIL="owner@example.com",
-    DEFAULT_FROM_EMAIL="owner@example.com",
     CONTACT_SEND_AUTOREPLY=True,
     CONTACT_EMAIL_SYNC=True,
+    GMAIL_WEBHOOK_URL="https://script.google.com/macros/s/test-id/exec",
+    GMAIL_WEBHOOK_TOKEN="secret-webhook-token-123456",
     STORAGES={
         "staticfiles": {
             "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
@@ -96,7 +95,7 @@ class PortfolioHardeningTests(TestCase):
         self.assertEqual(r2.status_code, 201)
         self.assertEqual(ContactMessage.objects.count(), 0)
 
-    def test_contact_smtp_delivery_duplicate_guard_and_rate_limit(self):
+    def test_contact_delivery_duplicate_guard_and_rate_limit(self):
         ip_hdr = {"HTTP_CF_CONNECTING_IP": "203.0.113.42"}
         loaded_ts = int(time.time() * 1000) - 4000
 
@@ -108,39 +107,46 @@ class PortfolioHardeningTests(TestCase):
             "website": "",
             "formLoadedAt": loaded_ts,
         }
-        r1 = self.client.post("/api/contact/", payload, format="json", **ip_hdr)
-        self.assertEqual(r1.status_code, 201)
-        msg_id = r1.data["id"]
+        fake_resp = MagicMock()
+        fake_resp.status = 200
+        fake_resp.read.return_value = json.dumps({"ok": True}).encode("utf-8")
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
 
-        # Verify synchronous mailer delivery + Reply-To + visitor auto-reply
-        mail.outbox.clear()
-        _deliver_contact_emails(msg_id)
-        self.assertEqual(len(mail.outbox), 2)
-        self.assertEqual(mail.outbox[0].to, ["owner@example.com"])
-        self.assertEqual(mail.outbox[0].reply_to, ["recruiter@company.com"])
-        self.assertEqual(mail.outbox[1].to, ["recruiter@company.com"])
-        msg = ContactMessage.objects.get(pk=msg_id)
-        self.assertTrue(msg.email_sent)
+        with patch("portfolio_api.mailer.urllib.request.urlopen", return_value=fake_resp) as mocked:
+            r1 = self.client.post("/api/contact/", payload, format="json", **ip_hdr)
+            self.assertEqual(r1.status_code, 201)
+            msg_id = r1.data["id"]
 
-        # Duplicate guard -> 429
-        r_dup = self.client.post("/api/contact/", payload, format="json", **ip_hdr)
-        self.assertEqual(r_dup.status_code, 429)
+            # Verify Gmail HTTPS webhook delivery (owner email + visitor auto-reply)
+            _deliver_contact_emails(msg_id)
+            self.assertGreaterEqual(mocked.call_count, 2)
+            sent_payloads = [json.loads(c.args[0].data.decode("utf-8")) for c in mocked.call_args_list[-2:]]
+            self.assertEqual(sent_payloads[0]["to"], "owner@example.com")
+            self.assertEqual(sent_payloads[0]["replyTo"], "recruiter@company.com")
+            self.assertEqual(sent_payloads[1]["to"], "recruiter@company.com")
+            msg = ContactMessage.objects.get(pk=msg_id)
+            self.assertTrue(msg.email_sent)
 
-        # Hit 5/hour contact burst throttle cleanly (r1 + r_dup already counted = 2; send 4 more unique)
-        statuses = []
-        for i in range(5):
-            r = self.client.post(
-                "/api/contact/",
-                {
-                    **payload,
-                    "subject": f"Unique inquiry {i}",
-                    "message": f"Unique inquiry content number {i}",
-                },
-                format="json",
-                **ip_hdr,
-            )
-            statuses.append(r.status_code)
-        self.assertIn(429, statuses)
+            # Duplicate guard -> 429
+            r_dup = self.client.post("/api/contact/", payload, format="json", **ip_hdr)
+            self.assertEqual(r_dup.status_code, 429)
+
+            # Hit 5/hour contact burst throttle cleanly
+            statuses = []
+            for i in range(5):
+                r = self.client.post(
+                    "/api/contact/",
+                    {
+                        **payload,
+                        "subject": f"Unique inquiry {i}",
+                        "message": f"Unique inquiry content number {i}",
+                    },
+                    format="json",
+                    **ip_hdr,
+                )
+                statuses.append(r.status_code)
+            self.assertIn(429, statuses)
 
     def test_clickjacking_and_csp_on_html_and_admin(self):
         r_admin = self.client.get("/admin/login/")
@@ -149,6 +155,7 @@ class PortfolioHardeningTests(TestCase):
         self.assertIn("frame-ancestors 'none'", r_admin["Content-Security-Policy"])
         self.assertIn("object-src 'none'", r_admin["Content-Security-Policy"])
 
+    @override_settings(GMAIL_WEBHOOK_URL="", GMAIL_WEBHOOK_TOKEN="")
     def test_sql_injection_and_header_injection_are_neutralized(self):
         Project.objects.create(
             slug="sqli-canary",
@@ -188,28 +195,3 @@ class PortfolioHardeningTests(TestCase):
             )
             statuses.append(r.status_code)
         self.assertIn(429, statuses)
-
-    @override_settings(
-        GMAIL_WEBHOOK_URL="https://script.google.com/macros/s/test-id/exec",
-        GMAIL_WEBHOOK_TOKEN="secret-webhook-token-123456",
-    )
-    def test_gmail_https_webhook_delivery(self):
-        msg = ContactMessage.objects.create(
-            name="Alice",
-            email="alice@company.com",
-            subject="Django Role",
-            message="Hello from Render Free Tier!",
-        )
-        fake_resp = MagicMock()
-        fake_resp.status = 200
-        fake_resp.read.return_value = json.dumps({"ok": True}).encode("utf-8")
-        fake_resp.__enter__.return_value = fake_resp
-        fake_resp.__exit__.return_value = False
-
-        with patch("portfolio_api.mailer.urllib.request.urlopen", return_value=fake_resp) as mocked:
-            _deliver_contact_emails(msg.id)
-            self.assertEqual(mocked.call_count, 2)  # owner email + visitor auto-reply
-
-        msg.refresh_from_db()
-        self.assertTrue(msg.email_sent)
-        self.assertEqual(msg.email_error, "")

@@ -139,7 +139,7 @@ class ContactMessageAdmin(ModelAdmin):
     )
     actions = ["mark_as_read", "mark_as_unread", "resend_email_notification"]
 
-    @display(description="Gmail SMTP", label={True: "success", False: "warning"})
+    @display(description="Gmail", label={True: "success", False: "warning"})
     def smtp_badge(self, obj):
         return obj.email_sent, "SENT" if obj.email_sent else "NOT SENT"
 
@@ -155,10 +155,10 @@ class ContactMessageAdmin(ModelAdmin):
     def mark_as_unread(self, request, queryset):
         queryset.update(is_read=False)
 
-    @admin.action(description="Retry Gmail SMTP notification for selected inquiries")
+    @admin.action(description="Retry Gmail notification for selected inquiries")
     def resend_email_notification(self, request, queryset):
         from .mailer import dispatch_contact_email_async
 
         for item in queryset:
             dispatch_contact_email_async(item.id)
-        self.message_user(request, f"Queued SMTP retry for {queryset.count()} inquiry(s).")
+        self.message_user(request, f"Queued Gmail retry for {queryset.count()} inquiry(s).")

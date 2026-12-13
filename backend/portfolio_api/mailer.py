@@ -1,9 +1,7 @@
 """
-Async Google/Gmail Contact Mailer for DarkSun Studio.
-Supports:
-  1. Google Apps Script Gmail HTTPS Relay (GMAIL_WEBHOOK_URL + GMAIL_WEBHOOK_TOKEN) — sends directly
-     from your own Gmail account over HTTPS port 443 (works on Render Free Tier where SMTP ports are blocked).
-  2. Direct Google Gmail SMTP (EMAIL_HOST_USER + EMAIL_HOST_PASSWORD) — for local dev or servers with SMTP open.
+Async Google/Gmail HTTPS Contact Mailer for DarkSun Studio.
+Delivers directly from your Gmail account via your private Google Apps Script Web App
+over HTTPS port 443 (works cleanly on Render Free Tier where outbound SMTP is blocked).
 
 Runs on a background thread (via transaction.on_commit) so POST /api/contact/ responds
 immediately, and records delivery status (email_sent / email_error) in Django Admin.
@@ -14,7 +12,6 @@ import threading
 import urllib.error
 import urllib.request
 from django.conf import settings
-from django.core.mail import EmailMessage
 from django.db import OperationalError, close_old_connections, transaction
 
 logger = logging.getLogger(__name__)
@@ -25,7 +22,7 @@ def _sanitize_header(value: str) -> str:
     return " ".join((value or "").replace("\r", " ").replace("\n", " ").split())
 
 
-def _send_via_gmail_webhook(
+def send_via_gmail_webhook(
     *, webhook_url: str, token: str, to_email: str, subject: str, body: str, reply_to: str = ""
 ) -> None:
     payload = {
@@ -56,7 +53,7 @@ def _send_via_gmail_webhook(
                 except json.JSONDecodeError:
                     if "<html" in raw.lower():
                         raise RuntimeError(
-                            "Gmail webhook returned HTML login page. Make sure Apps Script Web App access is set to 'Anyone'."
+                            "Gmail webhook returned HTML login page. Set Apps Script Web App access to 'Anyone'."
                         )
     except urllib.error.HTTPError as exc:
         err_body = exc.read().decode("utf-8", errors="replace")[:180]
@@ -73,12 +70,11 @@ def _deliver_contact_emails(message_id: int) -> None:
         return
 
     notify_to = getattr(settings, "CONTACT_NOTIFY_EMAIL", "").strip()
-    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "").strip() or notify_to
     webhook_url = getattr(settings, "GMAIL_WEBHOOK_URL", "").strip()
     webhook_token = getattr(settings, "GMAIL_WEBHOOK_TOKEN", "").strip()
 
-    if not notify_to:
-        msg.email_error = "CONTACT_NOTIFY_EMAIL is not configured."
+    if not notify_to or not webhook_url or not webhook_token:
+        msg.email_error = "GMAIL_WEBHOOK_URL, GMAIL_WEBHOOK_TOKEN, and CONTACT_NOTIFY_EMAIL must be configured."
         msg.save(update_fields=["email_error"])
         return
 
@@ -107,45 +103,26 @@ def _deliver_contact_emails(message_id: int) -> None:
     send_autoreply = bool(getattr(settings, "CONTACT_SEND_AUTOREPLY", False) and safe_reply_to)
 
     try:
-        if webhook_url and webhook_token:
-            _send_via_gmail_webhook(
-                webhook_url=webhook_url,
-                token=webhook_token,
-                to_email=notify_to,
-                subject=owner_subject,
-                body=body,
-                reply_to=safe_reply_to,
-            )
-            if send_autoreply:
-                try:
-                    _send_via_gmail_webhook(
-                        webhook_url=webhook_url,
-                        token=webhook_token,
-                        to_email=safe_reply_to,
-                        subject=receipt_subject,
-                        body=receipt_body,
-                        reply_to=notify_to,
-                    )
-                except Exception as auto_exc:
-                    logger.info("Gmail webhook auto-reply skipped for #%s: %s", message_id, auto_exc)
-        else:
-            owner_mail = EmailMessage(
-                subject=owner_subject,
-                body=body,
-                from_email=from_email,
-                to=[notify_to],
-                reply_to=[safe_reply_to] if safe_reply_to else None,
-            )
-            owner_mail.send(fail_silently=False)
-
-            if send_autoreply:
-                receipt = EmailMessage(
+        send_via_gmail_webhook(
+            webhook_url=webhook_url,
+            token=webhook_token,
+            to_email=notify_to,
+            subject=owner_subject,
+            body=body,
+            reply_to=safe_reply_to,
+        )
+        if send_autoreply:
+            try:
+                send_via_gmail_webhook(
+                    webhook_url=webhook_url,
+                    token=webhook_token,
+                    to_email=safe_reply_to,
                     subject=receipt_subject,
                     body=receipt_body,
-                    from_email=from_email,
-                    to=[safe_reply_to],
+                    reply_to=notify_to,
                 )
-                receipt.send(fail_silently=True)
+            except Exception as auto_exc:
+                logger.info("Gmail auto-reply skipped for #%s: %s", message_id, auto_exc)
 
         msg.email_sent = True
         msg.email_error = ""
@@ -163,7 +140,7 @@ def _deliver_contact_emails(message_id: int) -> None:
 
 
 def dispatch_contact_email_async(message_id: int) -> None:
-    """Dispatch email delivery after DB commit (synchronously in test mode, async thread in runtime)."""
+    """Dispatch Gmail webhook delivery after DB commit (sync in tests, background thread in runtime)."""
     if getattr(settings, "CONTACT_EMAIL_SYNC", False):
         _deliver_contact_emails(message_id)
         return
