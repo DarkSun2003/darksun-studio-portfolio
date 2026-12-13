@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CERTIFICATES } from '../data/portfolioData.js?v=38';
+import { CERTIFICATES } from '../data/portfolioData.js?v=42';
 import {
   createPlasterMaps,
   createOakFloorMaps,

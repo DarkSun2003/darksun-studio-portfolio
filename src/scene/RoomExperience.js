@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TvBroadcastScreen } from './tvBroadcast.js?v=13';
 import { DynamicWindowWorld } from './windowWorld.js?v=37';
-import { buildNightApartment } from './roomBuilder.js?v=41';
+import { buildNightApartment } from './roomBuilder.js?v=42';
 import { GUIDE_TOUR_STEPS } from './guideDog.js?v=37';
 import { EarthSpaceIntro } from './earthIntro.js?v=16';
 
