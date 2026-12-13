@@ -138,45 +138,16 @@ else:
     }
 
 # ---------------------------------------------------------------------------
-# Google Gmail SMTP Email Configuration
+# Google Gmail HTTPS Relay Configuration (Apps Script Web App over port 443)
 # ---------------------------------------------------------------------------
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_USE_SSL = os.environ.get(
-    "EMAIL_USE_SSL", "True" if EMAIL_PORT == 465 else "False"
-).lower() in ("1", "true", "yes")
-EMAIL_USE_TLS = (
-    False
-    if EMAIL_USE_SSL
-    else os.environ.get("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes")
-)
-EMAIL_TIMEOUT = 15
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").replace(" ", "").strip()
-CONTACT_NOTIFY_EMAIL = os.environ.get("CONTACT_NOTIFY_EMAIL", EMAIL_HOST_USER).strip()
-DEFAULT_FROM_EMAIL = os.environ.get(
-    "DEFAULT_FROM_EMAIL",
-    f"DarkSun Studio <{EMAIL_HOST_USER or CONTACT_NOTIFY_EMAIL}>"
-    if (EMAIL_HOST_USER or CONTACT_NOTIFY_EMAIL)
-    else "webmaster@localhost",
-)
+CONTACT_NOTIFY_EMAIL = os.environ.get("CONTACT_NOTIFY_EMAIL", "").strip()
 CONTACT_SEND_AUTOREPLY = os.environ.get("CONTACT_SEND_AUTOREPLY", "True").lower() in (
     "1",
     "true",
     "yes",
 )
-
-# Optional Google Apps Script HTTPS Gmail Relay (for hosts like Render Free Tier that block outbound SMTP ports)
 GMAIL_WEBHOOK_URL = os.environ.get("GMAIL_WEBHOOK_URL", "").strip()
 GMAIL_WEBHOOK_TOKEN = os.environ.get("GMAIL_WEBHOOK_TOKEN", "").strip()
-
-# Use real SMTP whenever Gmail credentials are configured; fall back to console in local dev
-if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-else:
-    EMAIL_BACKEND = os.environ.get(
-        "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
-    )
 
 # ---------------------------------------------------------------------------
 # Password Validation & Internationalization
