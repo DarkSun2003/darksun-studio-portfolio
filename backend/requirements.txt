@@ -1,0 +1,8 @@
+Django>=5.1,<6.0
+django-unfold>=0.50
+djangorestframework>=3.15,<4.0
+django-cors-headers>=4.4,<5.0
+gunicorn>=23.0,<24.0
+whitenoise>=6.8,<7.0
+dj-database-url>=2.2,<3.0
+redis>=5.2,<6.0
