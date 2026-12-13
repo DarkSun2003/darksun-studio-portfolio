@@ -1,0 +1,26 @@
+{
+  "name": "DarkSun Studio | Ogunnowo Oludare",
+  "short_name": "DarkSun Studio",
+  "description": "Interactive 3D portfolio of Ogunnowo Oludare (DarkSun2003), Django and full-stack software engineer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090f",
+  "theme_color": "#07090f",
+  "icons": [
+    {
+      "src": "/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
