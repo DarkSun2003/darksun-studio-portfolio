@@ -8,9 +8,9 @@
   "theme_color": "#07090f",
   "icons": [
     {
-      "src": "/assets/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/assets/favicon-64.png",
+      "sizes": "64x64",
+      "type": "image/png"
     },
     {
       "src": "/assets/apple-touch-icon.png",
