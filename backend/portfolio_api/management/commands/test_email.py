@@ -1,27 +1,28 @@
 from django.conf import settings
-from django.core.mail import send_mail
 from django.core.management.base import BaseCommand
+from portfolio_api.mailer import send_via_gmail_webhook
 
 
 class Command(BaseCommand):
-    help = "Send a quick test email using the active Django/Gmail SMTP settings."
+    help = "Send a quick test email using your Google Apps Script Gmail HTTPS relay."
 
     def handle(self, *args, **options):
         recipient = getattr(settings, "CONTACT_NOTIFY_EMAIL", "").strip()
-        if not recipient:
-            self.stderr.write("Set CONTACT_NOTIFY_EMAIL in backend/.env first.")
+        webhook_url = getattr(settings, "GMAIL_WEBHOOK_URL", "").strip()
+        webhook_token = getattr(settings, "GMAIL_WEBHOOK_TOKEN", "").strip()
+
+        if not recipient or not webhook_url or not webhook_token:
+            self.stderr.write(
+                "Set CONTACT_NOTIFY_EMAIL, GMAIL_WEBHOOK_URL, and GMAIL_WEBHOOK_TOKEN in backend/.env first."
+            )
             return
 
-        self.stdout.write(
-            f"Backend: {settings.EMAIL_BACKEND}\n"
-            f"Host: {settings.EMAIL_HOST}:{settings.EMAIL_PORT} (TLS={settings.EMAIL_USE_TLS})\n"
-            f"Sending test email to {recipient}..."
-        )
-        send_mail(
-            subject="[Portfolio] Gmail SMTP Verification Test",
-            message="Your Django + Gmail SMTP integration for DarkSun Studio is working.",
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[recipient],
-            fail_silently=False,
+        self.stdout.write(f"Sending test email via Google Gmail HTTPS relay to {recipient}...")
+        send_via_gmail_webhook(
+            webhook_url=webhook_url,
+            token=webhook_token,
+            to_email=recipient,
+            subject="[Portfolio] Gmail HTTPS Relay Verification Test",
+            body="Your Django + Google Apps Script Gmail relay for DarkSun Studio is working.",
         )
         self.stdout.write(self.style.SUCCESS("Test email dispatched successfully."))
