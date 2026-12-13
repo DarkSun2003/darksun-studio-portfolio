@@ -99,8 +99,8 @@ WSGI_APPLICATION = "config.wsgi.application"
 # ---------------------------------------------------------------------------
 # Database: SQLite locally, PostgreSQL with connection pooling via DATABASE_URL
 # ---------------------------------------------------------------------------
-DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-if DATABASE_URL:
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip().strip("'").strip('"')
+if DATABASE_URL and "://" in DATABASE_URL:
     DATABASES = {
         "default": dj_database_url.parse(
             DATABASE_URL, conn_max_age=600, ssl_require=not DEBUG
@@ -165,6 +165,10 @@ CONTACT_SEND_AUTOREPLY = os.environ.get("CONTACT_SEND_AUTOREPLY", "True").lower(
     "true",
     "yes",
 )
+
+# Optional Google Apps Script HTTPS Gmail Relay (for hosts like Render Free Tier that block outbound SMTP ports)
+GMAIL_WEBHOOK_URL = os.environ.get("GMAIL_WEBHOOK_URL", "").strip()
+GMAIL_WEBHOOK_TOKEN = os.environ.get("GMAIL_WEBHOOK_TOKEN", "").strip()
 
 # Use real SMTP whenever Gmail credentials are configured; fall back to console in local dev
 if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD:
