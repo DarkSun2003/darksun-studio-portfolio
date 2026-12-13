@@ -1,4 +1,6 @@
+import json
 import time
+from unittest.mock import MagicMock, patch
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -186,3 +188,28 @@ class PortfolioHardeningTests(TestCase):
             )
             statuses.append(r.status_code)
         self.assertIn(429, statuses)
+
+    @override_settings(
+        GMAIL_WEBHOOK_URL="https://script.google.com/macros/s/test-id/exec",
+        GMAIL_WEBHOOK_TOKEN="secret-webhook-token-123456",
+    )
+    def test_gmail_https_webhook_delivery(self):
+        msg = ContactMessage.objects.create(
+            name="Alice",
+            email="alice@company.com",
+            subject="Django Role",
+            message="Hello from Render Free Tier!",
+        )
+        fake_resp = MagicMock()
+        fake_resp.status = 200
+        fake_resp.read.return_value = json.dumps({"ok": True}).encode("utf-8")
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
+
+        with patch("portfolio_api.mailer.urllib.request.urlopen", return_value=fake_resp) as mocked:
+            _deliver_contact_emails(msg.id)
+            self.assertEqual(mocked.call_count, 2)  # owner email + visitor auto-reply
+
+        msg.refresh_from_db()
+        self.assertTrue(msg.email_sent)
+        self.assertEqual(msg.email_error, "")
