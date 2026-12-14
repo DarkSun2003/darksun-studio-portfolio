@@ -110,6 +110,11 @@ html, body {
 
 .space-intro-hud.hidden {
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.space-intro-hud.hidden .space-skip-btn {
   pointer-events: none;
 }
 
