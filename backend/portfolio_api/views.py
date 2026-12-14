@@ -78,6 +78,9 @@ class HealthView(APIView):
     permission_classes = []
     throttle_classes = []
 
+    def head(self, _request):
+        return Response(status=status.HTTP_200_OK)
+
     def get(self, _request):
         db_ok = True
         try:

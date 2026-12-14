@@ -87,8 +87,8 @@ class SecurityHardeningMiddleware:
         is_local = ip in ("127.0.0.1", "::1")
         admin_prefix = "/" + getattr(settings, "ADMIN_URL", "admin/").lower()
 
-        # 1. Reject already-blacklisted scanner IPs immediately (zero DB work!)
-        if not (settings.DEBUG and is_local) and cache.get(f"ip_ban:{ip}"):
+        # 1. Reject already-blacklisted scanner IPs immediately (exempt /api/health/ for keep-alive monitors!)
+        if path_low != "/api/health/" and not (settings.DEBUG and is_local) and cache.get(f"ip_ban:{ip}"):
             return JsonResponse({"detail": "Access denied."}, status=403)
 
         # 2. Catch automated vulnerability probes and ban offending IP in shared cache

@@ -12,8 +12,9 @@ backend/db.sqlite3
 backend/staticfiles/
 backend/media/
 
-# Separate GitHub profile repo assets
+# Separate GitHub profile repo assets & private resume PDF
 github-profile/
+*Resume*.pdf
 
 # OS & editor junk
 .DS_Store
