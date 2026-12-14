@@ -119,13 +119,14 @@ class SocialLinkSerializer(serializers.ModelSerializer):
 
 
 class ContactMessageCreateSerializer(serializers.ModelSerializer):
-    # Hidden honeypot field (bots fill it) + formLoadedAt timestamp (bots submit in < 1.2s)
+    # Hidden honeypot field (bots fill it), formLoadedAt timestamp, and optional Cloudflare Turnstile token
     website = serializers.CharField(required=False, allow_blank=True, write_only=True)
     formLoadedAt = serializers.IntegerField(required=False, allow_null=True, write_only=True)
+    turnstileToken = serializers.CharField(required=False, allow_blank=True, write_only=True)
 
     class Meta:
         model = ContactMessage
-        fields = ["name", "email", "subject", "message", "website", "formLoadedAt"]
+        fields = ["name", "email", "subject", "message", "website", "formLoadedAt", "turnstileToken"]
 
     def validate_name(self, value: str) -> str:
         cleaned = " ".join(value.replace("\r", " ").replace("\n", " ").split())

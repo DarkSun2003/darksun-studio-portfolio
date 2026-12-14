@@ -1,6 +1,6 @@
-import { PROJECTS, syncLivePortfolioData } from './data/portfolioData.js?v=42';
+import { PROJECTS, syncLivePortfolioData } from './data/portfolioData.js?v=43';
 import { RoomExperience, STATIONS } from './scene/RoomExperience.js?v=42';
-import { StudioUIController } from './ui/uiController.js?v=42';
+import { StudioUIController } from './ui/uiController.js?v=43';
 
 function boot() {
   const canvasRoot = document.getElementById('canvas-root');

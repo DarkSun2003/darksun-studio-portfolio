@@ -18,6 +18,7 @@ export const PROFILE = {
   telegramUrl: '',
   githubUrl: '',
   linkedinUrl: '',
+  turnstileSiteKey: '',
   socialLinks: [],
   availability: 'Freelancing now, open to Django and backend roles',
   avatarGlbUrl: './assets/avatar.glb',
@@ -616,6 +617,10 @@ function applyFeedPayload(feed, { projects, certificates, skillGroups, experienc
     });
   }
 
+  if (feed.security && typeof feed.security.turnstileSiteKey === 'string') {
+    PROFILE.turnstileSiteKey = feed.security.turnstileSiteKey.trim();
+  }
+
   if (Array.isArray(feed.socialLinks) && feed.socialLinks.length > 0) {
     PROFILE.socialLinks = feed.socialLinks.filter((l) => l && l.label && l.url);
   }
@@ -816,6 +821,7 @@ export async function submitContactMessage({
   message,
   website = '',
   formLoadedAt = null,
+  turnstileToken = '',
 }) {
   if (!PROFILE.djangoApiBaseUrl) {
     return { ok: false, offline: true, error: 'Backend URL not configured.' };
@@ -826,7 +832,7 @@ export async function submitContactMessage({
     const res = await fetch(`${PROFILE.djangoApiBaseUrl}/api/contact/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, subject, message, website, formLoadedAt }),
+      body: JSON.stringify({ name, email, subject, message, website, formLoadedAt, turnstileToken }),
       signal: controller.signal,
     });
     const data = await res.json().catch(() => ({}));

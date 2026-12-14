@@ -1,13 +1,46 @@
 import hashlib
 import json
+import logging
 import os
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+logger = logging.getLogger(__name__)
+
+
+def _verify_turnstile_token(token: str, client_ip: str) -> bool:
+    """Verify Cloudflare Turnstile token server-side over HTTPS."""
+    secret = getattr(settings, "TURNSTILE_SECRET_KEY", "").strip()
+    if not secret:
+        return True
+    if not token:
+        return False
+
+    body = urllib.parse.urlencode(
+        {"secret": secret, "response": token, "remoteip": client_ip}
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            result = json.loads(resp.read().decode("utf-8", errors="replace"))
+            return bool(result.get("success"))
+    except (urllib.error.URLError, ValueError, OSError) as exc:
+        logger.warning("Cloudflare Turnstile verification error: %s", exc)
+        return False
 
 from .mailer import dispatch_contact_email_async
 from .middleware import extract_client_ip
@@ -125,6 +158,9 @@ class ProfileFeedView(APIView):
                     "skills": skills.count(),
                     "projects": projects.count(),
                 },
+                "security": {
+                    "turnstileSiteKey": getattr(settings, "TURNSTILE_SITE_KEY", "").strip(),
+                },
             }
             etag = f'W/"{hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:20]}"'
             cached = {"payload": payload, "etag": etag}
@@ -166,6 +202,7 @@ class ContactCreateView(APIView):
         data = dict(serializer.validated_data)
         honeypot = (data.pop("website", "") or "").strip()
         form_loaded_at = data.pop("formLoadedAt", None)
+        turnstile_token = (data.pop("turnstileToken", "") or "").strip()
 
         # 1. Silent bot traps (honeypot filled OR submitted inhumanly fast < 1.2s)
         too_fast = False
@@ -185,7 +222,26 @@ class ContactCreateView(APIView):
 
         client_ip = getattr(request, "client_ip", None) or extract_client_ip(request)
 
-        # 2. Duplicate submission guard (prevents double-click or spam replay for 5 min)
+        # 2. Cloudflare Turnstile server-side human verification (enforced when TURNSTILE_SECRET_KEY is set)
+        if getattr(settings, "TURNSTILE_SECRET_KEY", "").strip():
+            if not _verify_turnstile_token(turnstile_token, client_ip):
+                return Response(
+                    {"detail": "Security verification failed. Please complete the check and try again."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        # 3. Global site-wide anti-botnet circuit breaker (caps total messages/hour across ALL IPs)
+        global_key = f"darksun:contact_global_hr:{int(time.time() // 3600)}"
+        global_count = cache.get(global_key, 0)
+        global_limit = getattr(settings, "CONTACT_GLOBAL_HOURLY_LIMIT", 25)
+        if global_count >= global_limit:
+            logger.warning("Global contact circuit breaker triggered (%s/%s)", global_count, global_limit)
+            return Response(
+                {"detail": "Message inbox is temporarily busy. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        # 4. Duplicate submission guard (prevents double-click or spam replay for 5 min)
         dup_sig = hashlib.sha256(
             f"{client_ip}|{data['subject'].lower()}|{data['message'].lower()}".encode()
         ).hexdigest()[:24]
@@ -202,6 +258,7 @@ class ContactCreateView(APIView):
             user_agent=(request.META.get("HTTP_USER_AGENT", "") or "")[:260],
         )
         cache.set(dup_key, True, timeout=300)
+        cache.set(global_key, global_count + 1, timeout=3660)
 
         # 3. Non-blocking Gmail SMTP notification + optional visitor receipt
         dispatch_contact_email_async(msg.id)

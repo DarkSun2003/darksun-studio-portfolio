@@ -33,13 +33,15 @@ ADMIN_LOGIN_WINDOW_SECONDS = 900  # 15 minutes
 
 PORTFOLIO_CSP = (
     "default-src 'self'; "
-    "script-src 'self' 'unsafe-inline'; "
+    "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; "
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     "font-src 'self' https://fonts.gstatic.com data:; "
     "img-src 'self' data: blob: https://upload.wikimedia.org https://*.wikimedia.org; "
     "connect-src 'self' blob: data: https://api.github.com https://get.geojs.io "
     "https://api.open-meteo.com https://geocoding-api.open-meteo.com "
-    "https://en.wikipedia.org https://*.onrender.com https://*.up.railway.app; "
+    "https://en.wikipedia.org https://*.onrender.com https://*.up.railway.app "
+    "https://challenges.cloudflare.com; "
+    "frame-src https://challenges.cloudflare.com; "
     "worker-src 'self' blob:; "
     "object-src 'none'; "
     "frame-ancestors 'none'; "
@@ -51,11 +53,26 @@ ADMIN_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-ac
 
 
 def extract_client_ip(request) -> str:
-    for header in ("HTTP_CF_CONNECTING_IP", "HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"):
-        raw = request.META.get(header)
-        if raw:
-            return raw.split(",")[0].strip()
-    return "127.0.0.1"
+    """
+    Spoof-resistant client IP extraction:
+    - Only trusts CF-Connecting-IP when TRUST_CLOUDFLARE_HEADERS=True (i.e. API is behind Cloudflare Proxy).
+    - Otherwise reads X-Forwarded-For from the RIGHT (using TRUSTED_PROXY_COUNT) because Render/Nginx
+      appends the true TCP peer IP on the right; left-side attacker-forged headers are ignored.
+    """
+    if getattr(settings, "TRUST_CLOUDFLARE_HEADERS", False):
+        cf_ip = (request.META.get("HTTP_CF_CONNECTING_IP") or "").strip()
+        if cf_ip:
+            return cf_ip.split(",")[0].strip()
+
+    xff = (request.META.get("HTTP_X_FORWARDED_FOR") or "").strip()
+    if xff:
+        hops = [p.strip() for p in xff.split(",") if p.strip()]
+        if hops:
+            proxy_count = max(1, int(getattr(settings, "TRUSTED_PROXY_COUNT", 1)))
+            idx = max(0, len(hops) - proxy_count)
+            return hops[idx]
+
+    return (request.META.get("REMOTE_ADDR") or "127.0.0.1").strip()
 
 
 class SecurityHardeningMiddleware:

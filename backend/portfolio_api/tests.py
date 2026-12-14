@@ -73,7 +73,7 @@ class PortfolioHardeningTests(TestCase):
                 "formLoadedAt": int(time.time() * 1000) - 5000,
             },
             format="json",
-            HTTP_CF_CONNECTING_IP="198.51.100.10",
+            HTTP_X_FORWARDED_FOR="198.51.100.10",
         )
         self.assertEqual(r1.status_code, 201)
         self.assertEqual(ContactMessage.objects.count(), 0)
@@ -90,13 +90,13 @@ class PortfolioHardeningTests(TestCase):
                 "formLoadedAt": int(time.time() * 1000) - 100,
             },
             format="json",
-            HTTP_CF_CONNECTING_IP="198.51.100.11",
+            HTTP_X_FORWARDED_FOR="198.51.100.11",
         )
         self.assertEqual(r2.status_code, 201)
         self.assertEqual(ContactMessage.objects.count(), 0)
 
     def test_contact_delivery_duplicate_guard_and_rate_limit(self):
-        ip_hdr = {"HTTP_CF_CONNECTING_IP": "203.0.113.42"}
+        ip_hdr = {"HTTP_X_FORWARDED_FOR": "203.0.113.42"}
         loaded_ts = int(time.time() * 1000) - 4000
 
         payload = {
@@ -174,7 +174,7 @@ class PortfolioHardeningTests(TestCase):
                 "formLoadedAt": int(time.time() * 1000) - 4000,
             },
             format="json",
-            HTTP_CF_CONNECTING_IP="198.51.100.77",
+            HTTP_X_FORWARDED_FOR="198.51.100.77",
         )
         self.assertEqual(r.status_code, 201)
         # Parameterized ORM must keep the Project table intact and strip CRLF from headers
@@ -185,7 +185,7 @@ class PortfolioHardeningTests(TestCase):
         self.assertNotIn("\n", saved.subject)
 
     def test_admin_login_bruteforce_rate_limited(self):
-        ip_hdr = {"HTTP_CF_CONNECTING_IP": "198.51.100.99"}
+        ip_hdr = {"HTTP_X_FORWARDED_FOR": "198.51.100.99"}
         statuses = []
         for _ in range(8):
             r = self.client.post(
@@ -195,3 +195,87 @@ class PortfolioHardeningTests(TestCase):
             )
             statuses.append(r.status_code)
         self.assertIn(429, statuses)
+
+    def test_spoofed_cf_connecting_ip_cannot_bypass_admin_bruteforce(self):
+        # Attacker sends a different fake CF-Connecting-IP and forged left-side XFF on every request,
+        # while Render appends the true peer IP (203.0.113.88) on the right of X-Forwarded-For.
+        statuses = []
+        for i in range(8):
+            r = self.client.post(
+                "/admin/login/",
+                {"username": "admin", "password": "wrong"},
+                HTTP_CF_CONNECTING_IP=f"10.0.0.{i + 1}",
+                HTTP_X_FORWARDED_FOR=f"192.0.2.{i + 1}, 203.0.113.88",
+            )
+            statuses.append(r.status_code)
+        self.assertIn(429, statuses)
+
+    @override_settings(CONTACT_GLOBAL_HOURLY_LIMIT=3)
+    def test_global_contact_circuit_breaker_blocks_distributed_botnet(self):
+        loaded_ts = int(time.time() * 1000) - 4000
+        fake_resp = MagicMock()
+        fake_resp.status = 200
+        fake_resp.read.return_value = json.dumps({"ok": True}).encode("utf-8")
+        fake_resp.__enter__.return_value = fake_resp
+        fake_resp.__exit__.return_value = False
+
+        statuses = []
+        with patch("portfolio_api.mailer.urllib.request.urlopen", return_value=fake_resp):
+            for i in range(5):
+                r = self.client.post(
+                    "/api/contact/",
+                    {
+                        "name": f"Bot {i}",
+                        "email": f"bot{i}@example.com",
+                        "subject": f"Distributed spam {i}",
+                        "message": f"Coming from unique residential proxy IP #{i}",
+                        "website": "",
+                        "formLoadedAt": loaded_ts,
+                    },
+                    format="json",
+                    HTTP_X_FORWARDED_FOR=f"198.51.100.{120 + i}",
+                )
+                statuses.append(r.status_code)
+        self.assertEqual(statuses[:3], [201, 201, 201])
+        self.assertIn(429, statuses[3:])
+
+    @override_settings(
+        TURNSTILE_SITE_KEY="0x4AAAA_test_site_key",
+        TURNSTILE_SECRET_KEY="0x4AAAA_test_secret_key",
+    )
+    def test_cloudflare_turnstile_enforced_when_configured(self):
+        # 1. Profile feed exposes site key cleanly to frontend
+        prof = self.client.get("/api/profile/")
+        self.assertEqual(prof.data["security"]["turnstileSiteKey"], "0x4AAAA_test_site_key")
+
+        loaded_ts = int(time.time() * 1000) - 4000
+        base = {
+            "name": "Real Visitor",
+            "email": "visitor@example.com",
+            "subject": "Project Inquiry",
+            "message": "Would love to discuss a Django project.",
+            "website": "",
+            "formLoadedAt": loaded_ts,
+        }
+
+        # 2. Missing token -> 400 Bad Request
+        r_missing = self.client.post(
+            "/api/contact/", base, format="json", HTTP_X_FORWARDED_FOR="203.0.113.55"
+        )
+        self.assertEqual(r_missing.status_code, 400)
+
+        # 3. Valid Turnstile token verified via Cloudflare siteverify -> 201 Created
+        both_ok = MagicMock()
+        both_ok.status = 200
+        both_ok.read.return_value = json.dumps({"success": True, "ok": True}).encode("utf-8")
+        both_ok.__enter__.return_value = both_ok
+        both_ok.__exit__.return_value = False
+
+        with patch("urllib.request.urlopen", return_value=both_ok):
+            r_ok = self.client.post(
+                "/api/contact/",
+                {**base, "turnstileToken": "valid-cf-token"},
+                format="json",
+                HTTP_X_FORWARDED_FOR="203.0.113.56",
+            )
+            self.assertEqual(r_ok.status_code, 201)

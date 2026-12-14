@@ -202,10 +202,24 @@ CORS_ALLOWED_ORIGINS = [
 ]
 
 # ---------------------------------------------------------------------------
-# Proxy & HTTPS Security (strict in production when DEBUG=False)
+# Proxy, Anti-Spoofing & HTTPS Security (strict in production when DEBUG=False)
 # ---------------------------------------------------------------------------
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
+# Only trust CF-Connecting-IP if the Django API itself sits behind Cloudflare Proxy (False on direct Render!)
+TRUST_CLOUDFLARE_HEADERS = os.environ.get("TRUST_CLOUDFLARE_HEADERS", "False").lower() in (
+    "1",
+    "true",
+    "yes",
+)
+# Number of trusted reverse proxies appending to X-Forwarded-For (Render = 1)
+TRUSTED_PROXY_COUNT = max(1, int(os.environ.get("TRUSTED_PROXY_COUNT", "1")))
+CONTACT_GLOBAL_HOURLY_LIMIT = max(5, int(os.environ.get("CONTACT_GLOBAL_HOURLY_LIMIT", "25")))
+
+# Optional Cloudflare Turnstile anti-bot verification (works free on *.pages.dev!)
+TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "").strip()
+TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "").strip()
+
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"

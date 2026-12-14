@@ -6,7 +6,7 @@ import {
   SKILL_GROUPS,
   EXPERIENCE,
   submitContactMessage,
-} from '../data/portfolioData.js?v=42';
+} from '../data/portfolioData.js?v=43';
 import { LANDMARKS } from '../scene/windowWorld.js?v=37';
 import { GUIDE_TOUR_STEPS } from '../scene/guideDog.js?v=37';
 
@@ -704,6 +704,7 @@ export class StudioUIController {
         <input id="cf-subject" class="form-field" type="text" placeholder="Subject" required />
         <textarea id="cf-msg" class="form-field" rows="4" placeholder="Write your message..." required></textarea>
         <input id="cf-website" type="text" name="website" tabindex="-1" autocomplete="off" style="position:absolute; left:-9999px; opacity:0; height:0; width:0;" aria-hidden="true" />
+        ${PROFILE.turnstileSiteKey ? `<div id="cf-turnstile-wrap" style="margin:6px 0 10px; min-height:65px;"></div>` : ''}
         <button id="cf-submit" type="submit" class="action-btn" style="width:100%;">
           Send Message
         </button>
@@ -728,6 +729,21 @@ export class StudioUIController {
     const submitBtn = this.panelBody.querySelector('#cf-submit');
     const statusBox = this.panelBody.querySelector('#cf-status');
     const formLoadedAt = Date.now();
+    let turnstileToken = '';
+    let turnstileWidgetId = null;
+
+    if (PROFILE.turnstileSiteKey) {
+      this._mountTurnstile(
+        this.panelBody.querySelector('#cf-turnstile-wrap'),
+        PROFILE.turnstileSiteKey,
+        (token) => {
+          turnstileToken = token || '';
+        },
+        (widgetId) => {
+          turnstileWidgetId = widgetId;
+        }
+      );
+    }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -736,6 +752,13 @@ export class StudioUIController {
       const subject = document.getElementById('cf-subject').value.trim();
       const message = document.getElementById('cf-msg').value.trim();
       const website = document.getElementById('cf-website').value.trim();
+
+      if (PROFILE.turnstileSiteKey && !turnstileToken) {
+        statusBox.style.display = 'block';
+        statusBox.style.color = '#e8b974';
+        statusBox.textContent = 'Please wait for the security check above to complete.';
+        return;
+      }
 
       submitBtn.disabled = true;
       submitBtn.textContent = 'Sending...';
@@ -749,8 +772,23 @@ export class StudioUIController {
         }
       }, 3500);
 
-      const res = await submitContactMessage({ name, email, subject, message, website, formLoadedAt });
+      const res = await submitContactMessage({
+        name,
+        email,
+        subject,
+        message,
+        website,
+        formLoadedAt,
+        turnstileToken,
+      });
       clearTimeout(wakeTimer);
+
+      if (window.turnstile && turnstileWidgetId !== null) {
+        try {
+          window.turnstile.reset(turnstileWidgetId);
+        } catch {}
+        turnstileToken = '';
+      }
 
       if (res.ok) {
         statusBox.style.display = 'block';
@@ -782,6 +820,37 @@ export class StudioUIController {
         submitBtn.textContent = 'Try Again';
       }
     });
+  }
+
+  _mountTurnstile(container, siteKey, onToken, onReady) {
+    if (!container || !siteKey) return;
+    const renderWidget = () => {
+      if (!window.turnstile || !container.isConnected) return;
+      container.innerHTML = '';
+      const id = window.turnstile.render(container, {
+        sitekey: siteKey,
+        theme: 'dark',
+        size: 'flexible',
+        callback: (tok) => onToken(tok),
+        'expired-callback': () => onToken(''),
+        'error-callback': () => onToken(''),
+      });
+      onReady(id);
+    };
+    if (window.turnstile) {
+      renderWidget();
+      return;
+    }
+    let script = document.getElementById('cf-turnstile-script');
+    if (!script) {
+      script = document.createElement('script');
+      script.id = 'cf-turnstile-script';
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    script.addEventListener('load', renderWidget, { once: true });
   }
 
   _bindGlobalControls() {
