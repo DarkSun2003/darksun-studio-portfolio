@@ -1,7 +1,7 @@
 """
 Django settings for DarkSun Studio Portfolio API & Admin CMS.
-Production-hardened with Gmail SMTP, Redis-ready caching, proxy-aware rate limiting,
-security middleware, and stateless horizontal scaling support.
+Production-hardened with Google Gmail HTTPS relay, Redis-ready caching, proxy-aware rate limiting,
+Cloudflare Turnstile verification, and anti-spoofing security middleware.
 """
 import os
 from pathlib import Path

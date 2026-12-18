@@ -191,7 +191,7 @@ class ContactCreateView(APIView):
     - Proxy-aware burst & daily per-IP rate limiting (5/hr, 12/day)
     - Hidden honeypot field (website) + minimum human fill-time trap (< 1.2s)
     - Duplicate-message cooldown in shared cache (5 min)
-    - Async Gmail SMTP delivery so response stays fast
+    - Async Google Apps Script Gmail HTTPS relay so response stays fast
     """
 
     authentication_classes = []
@@ -263,7 +263,7 @@ class ContactCreateView(APIView):
         cache.set(dup_key, True, timeout=300)
         cache.set(global_key, global_count + 1, timeout=3660)
 
-        # 3. Non-blocking Gmail SMTP notification + optional visitor receipt
+        # 5. Non-blocking Google Apps Script Gmail HTTPS notification + optional visitor receipt
         dispatch_contact_email_async(msg.id)
 
         return Response(
